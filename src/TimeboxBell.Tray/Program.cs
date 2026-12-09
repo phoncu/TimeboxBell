@@ -36,36 +36,11 @@ internal static class Program
             return 1;
         }
 
-        // Blokování spánku patří vláknu – získává i uvolňuje se ve vlákně UI, které běží celou dobu.
-        SleepBlocker? blocker = null;
-        string? sleepWarning = null;
-        if (settings.PreventSleep)
-        {
-            try
-            {
-                blocker = SleepBlocker.Acquire();
-            }
-            catch (InvalidOperationException ex)
-            {
-                sleepWarning = $"{ex.Message} Zvonit se bude, ale počítač se může uspat.";
-            }
-        }
-
-        try
-        {
-            using var app = new TrayApplication(settings, TimeProvider.System, new WindowsSoundOutput(), blocker is not null);
-            app.Start();
-            if (sleepWarning is not null)
-            {
-                app.ShowWarning(sleepWarning);
-            }
-
-            Application.Run(app);
-        }
-        finally
-        {
-            blocker?.Dispose();
-        }
+        // Blokování spánku patří vláknu – TrayApplication ho získává i uvolňuje ve vlákně UI, které běží
+        // celou dobu. PreventSleep z nastavení se tu nepoužívá: režim se volí v menu a po startu je vše zapnuté.
+        using var app = new TrayApplication(settings, TimeProvider.System, new WindowsSoundOutput(), SleepBlocker.Acquire);
+        app.Start();
+        Application.Run(app);
 
         return 0;
     }

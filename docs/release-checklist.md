@@ -39,6 +39,10 @@ stažené z konceptu release do jedné složky, ne lokální build.
 - [ ] Program běží a nikdo na PC nesahá déle, než je časový limit spánku i obrazovky.
       PC se neuspí a obrazovka nezhasne.
 - [ ] `powercfg /requests` ukazuje TimeboxBell v sekcích SYSTEM a DISPLAY.
+- [ ] V menu ikony zvol *Jen nevypínat počítač (bez zvuku)*. Ikona zmodrá, `powercfg /requests`
+      TimeboxBell dál ukazuje a nejbližší zvonění nezazní.
+- [ ] Zvol *Vypnuto*. Ikona zešedne a `powercfg /requests` už TimeboxBell neukazuje.
+      Zvol znovu *Zvonit a nevypínat počítač* – TimeboxBell je v `powercfg /requests` zpět.
 - [ ] Ukonči program přes menu ikony. `powercfg /requests` už TimeboxBell neukazuje
       a po uplynutí limitu se PC normálně uspí (nebo zhasne obrazovka).
 - [ ] Spořič obrazovky a zamčení obrazovky nastavené politikou program záměrně neblokuje.

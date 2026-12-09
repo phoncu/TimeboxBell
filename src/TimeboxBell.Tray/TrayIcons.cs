@@ -3,10 +3,13 @@ using System.Runtime.InteropServices;
 
 namespace TimeboxBell.Tray;
 
-/// <summary>Ikony kreslené za běhu: ciferník – zelený, když zvonění běží, šedý při pauze.</summary>
+/// <summary>
+/// Ikony kreslené za běhu: ciferník – zelený, když zvoní, modrý, když jen brání uspání, šedý s pauzou,
+/// když je vypnuto.
+/// </summary>
 internal static class TrayIcons
 {
-    public static Icon Create(bool paused)
+    public static Icon Create(TrayMode mode)
     {
         const int size = 32;
         using var bitmap = new Bitmap(size, size);
@@ -15,12 +18,18 @@ internal static class TrayIcons
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.Clear(Color.Transparent);
 
-            using var face = new SolidBrush(paused ? Color.FromArgb(128, 128, 128) : Color.FromArgb(46, 125, 50));
+            var color = mode switch
+            {
+                TrayMode.RingAndKeepAwake => Color.FromArgb(46, 125, 50),
+                TrayMode.KeepAwakeOnly => Color.FromArgb(21, 101, 192),
+                _ => Color.FromArgb(128, 128, 128),
+            };
+            using var face = new SolidBrush(color);
             g.FillEllipse(face, 1, 1, size - 3, size - 3);
 
             using var hand = new Pen(Color.White, 3.5f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
             var c = (size - 1) / 2f;
-            if (paused)
+            if (mode == TrayMode.Off)
             {
                 // Symbol pauzy.
                 g.DrawLine(hand, c - 4, c - 7, c - 4, c + 7);
