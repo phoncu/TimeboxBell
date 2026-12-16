@@ -38,7 +38,8 @@ internal static class Program
 
         // Blokování spánku patří vláknu – TrayApplication ho získává i uvolňuje ve vlákně UI, které běží
         // celou dobu. PreventSleep z nastavení se tu nepoužívá: režim se volí v menu a po startu je vše zapnuté.
-        using var app = new TrayApplication(settings, TimeProvider.System, new WindowsSoundOutput(), SleepBlocker.Acquire);
+        using var app = new TrayApplication(
+            settings, TimeProvider.System, new WindowsSoundOutput(), SleepBlocker.Acquire, new UserStateStore(UserStateStore.DefaultPath));
         app.Start();
         Application.Run(app);
 

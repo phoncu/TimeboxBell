@@ -3,8 +3,14 @@ using TimeboxBell.Tray;
 
 namespace TimeboxBell.Windows.Tests;
 
-public class TrayApplicationTests
+public sealed class TrayApplicationTests : IDisposable
 {
+    private readonly string _dir = Directory.CreateTempSubdirectory("TimeboxBell.Tray.").FullName;
+
+    public void Dispose() => Directory.Delete(_dir, recursive: true);
+
+    private string StatePath => Path.Combine(_dir, UserStateStore.FileName);
+
     [Fact]
     public void Menu_ShowsNextBellModesAndExit()
     {
@@ -17,6 +23,120 @@ public class TrayApplicationTests
         Assert.StartsWith("Vypnuto", app.OffItem.Text);
         Assert.Equal("Ukončit", app.ExitItem.Text);
         Assert.Contains("Další zvonění: 10:23 varování", app.ToolTipText);
+    }
+
+    [Fact]
+    public void Volume_NoSavedState_IsFull_SliderStepsBy5()
+    {
+        using var app = Create(new DateTime(2026, 11, 20, 10, 5, 0), out _, out var output);
+
+        Assert.Equal(100, app.Volume);
+        Assert.Equal("Hlasitost: 100 %", app.VolumeLabel.Text);
+        Assert.Equal(100, output.Volume);
+        Assert.Equal(0, app.VolumeSlider.Minimum);
+        Assert.Equal(100 / UserState.VolumeStep, app.VolumeSlider.Maximum);
+        Assert.Equal(1, app.VolumeSlider.SmallChange);
+    }
+
+    [Fact]
+    public void Volume_RestoresSavedState()
+    {
+        new UserStateStore(StatePath).Save(new UserState(40));
+
+        using var app = Create(new DateTime(2026, 11, 20, 10, 5, 0), out _, out var output);
+
+        Assert.Equal(40, app.Volume);
+        Assert.Equal("Hlasitost: 40 %", app.VolumeLabel.Text);
+        Assert.Equal(40, output.Volume);
+        Assert.Null(app.LastWarning);
+    }
+
+    [Fact]
+    public void Volume_CorruptState_UsesFullVolume_AndWarnsOnStart()
+    {
+        File.WriteAllText(StatePath, "{ nesmysl");
+
+        using var app = Create(new DateTime(2026, 11, 20, 10, 5, 0), out _, out var output);
+        app.Start();
+
+        Assert.Equal(100, output.Volume);
+        Assert.Contains(StatePath, app.LastWarning);
+    }
+
+    [Fact]
+    public void Volume_Change_AppliesAtOnce_SavesAndPreviewsOnlyAfterCommit()
+    {
+        using var app = Create(new DateTime(2026, 11, 20, 10, 5, 0), out _, out var output);
+
+        app.VolumeSlider.Value = 14; // tažení přes víc hodnot
+        app.VolumeSlider.Value = 13;
+
+        Assert.Equal(65, app.Volume);
+        Assert.Equal("Hlasitost: 65 %", app.VolumeLabel.Text);
+        Assert.Equal(65, output.Volume);
+        Assert.Empty(output.Played);
+        Assert.False(File.Exists(StatePath));
+
+        app.CommitVolume();
+
+        Assert.Equal([BellSounds.Default.GetPath(BellType.PomodoroEnd)!], output.Played);
+        Assert.Equal([65], output.PlayedVolumes);
+        Assert.Equal(65, new UserStateStore(StatePath).Load().State.Volume);
+
+        app.CommitVolume(); // bez další změny nic
+        Assert.Single(output.Played);
+    }
+
+    [Fact]
+    public void Volume_PreviewPlays_EvenWhenOff()
+    {
+        using var app = Create(new DateTime(2026, 11, 20, 10, 5, 0), out _, out var output);
+        app.Start();
+        app.OffItem.PerformClick();
+
+        app.VolumeSlider.Value = 6;
+        app.CommitVolume();
+
+        Assert.Equal([BellSounds.Default.GetPath(BellType.PomodoroEnd)!], output.Played);
+        Assert.Equal([30], output.PlayedVolumes);
+    }
+
+    [Fact]
+    public void Volume_ScheduledBell_PlaysAtChosenVolume()
+    {
+        using var app = Create(new DateTime(2026, 11, 20, 10, 23, 0), out _, out var output);
+        app.VolumeSlider.Value = 10;
+
+        app.Tick();
+
+        Assert.Equal([50], output.PlayedVolumes);
+    }
+
+    [Fact]
+    public void Volume_PendingChange_IsSavedOnExit_WithoutPreview()
+    {
+        using var app = Create(new DateTime(2026, 11, 20, 10, 5, 0), out _, out var output);
+        app.Start();
+        app.VolumeSlider.Value = 4;
+
+        app.ExitItem.PerformClick();
+
+        Assert.Empty(output.Played);
+        Assert.Equal(20, new UserStateStore(StatePath).Load().State.Volume);
+    }
+
+    [Fact]
+    public void Volume_SaveFails_Warns_DoesNotThrow()
+    {
+        Directory.CreateDirectory(StatePath); // složka místo souboru – zápis selže
+        using var app = Create(new DateTime(2026, 11, 20, 10, 5, 0), out _, out var output);
+
+        app.VolumeSlider.Value = 8;
+        app.CommitVolume();
+
+        Assert.Equal(40, output.Volume);
+        Assert.Single(output.Played);
+        Assert.Contains("nešla uložit", app.LastWarning);
     }
 
     [Fact]
@@ -82,7 +202,8 @@ public class TrayApplicationTests
     {
         var keepAwake = new FakeKeepAwake { Refuse = true };
         using var app = new TrayApplication(
-            TimeboxBellSettings.Default, new FixedClock(new DateTime(2026, 11, 20, 10, 5, 0)), new RecordingOutput(), keepAwake.Acquire);
+            TimeboxBellSettings.Default, new FixedClock(new DateTime(2026, 11, 20, 10, 5, 0)), new RecordingOutput(), keepAwake.Acquire,
+            new UserStateStore(StatePath));
 
         app.Start();
 
@@ -131,20 +252,21 @@ public class TrayApplicationTests
     {
         var settings = TimeboxBellSettings.Default with { Schedule = new BellSchedule([]) };
         using var app = new TrayApplication(
-            settings, new FixedClock(new DateTime(2026, 11, 20, 10, 0, 0)), new RecordingOutput(), new FakeKeepAwake().Acquire);
+            settings, new FixedClock(new DateTime(2026, 11, 20, 10, 0, 0)), new RecordingOutput(), new FakeKeepAwake().Acquire,
+            new UserStateStore(StatePath));
 
         Assert.Equal("Rozvrh je prázdný", app.NextBellItem.Text);
     }
 
-    private static TrayApplication Create(DateTime local, out FixedClock clock, out RecordingOutput output) =>
+    private TrayApplication Create(DateTime local, out FixedClock clock, out RecordingOutput output) =>
         Create(local, out clock, out output, out _);
 
-    private static TrayApplication Create(DateTime local, out FixedClock clock, out RecordingOutput output, out FakeKeepAwake keepAwake)
+    private TrayApplication Create(DateTime local, out FixedClock clock, out RecordingOutput output, out FakeKeepAwake keepAwake)
     {
         clock = new FixedClock(local);
         output = new RecordingOutput();
         keepAwake = new FakeKeepAwake();
-        return new TrayApplication(TimeboxBellSettings.Default, clock, output, keepAwake.Acquire);
+        return new TrayApplication(TimeboxBellSettings.Default, clock, output, keepAwake.Acquire, new UserStateStore(StatePath));
     }
 
     private static void AssertChecked(TrayApplication app, ToolStripMenuItem expected)
@@ -218,7 +340,16 @@ public class TrayApplicationTests
     {
         public List<string> Played { get; } = [];
 
-        public void Play(string path) => Played.Add(path);
+        /// <summary>Hlasitost nastavená v okamžiku každého přehrání.</summary>
+        public List<int?> PlayedVolumes { get; } = [];
+
+        public int? Volume { get; set; }
+
+        public void Play(string path)
+        {
+            Played.Add(path);
+            PlayedVolumes.Add(Volume);
+        }
 
         public void Beep()
         {

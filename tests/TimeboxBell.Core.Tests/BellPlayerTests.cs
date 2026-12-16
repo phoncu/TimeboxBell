@@ -89,6 +89,8 @@ public class BellPlayerTests
 
         public Exception? BeepError { get; init; }
 
+        public int? Volume { get; set; }
+
         public void Play(string path)
         {
             if (PlayError is not null)

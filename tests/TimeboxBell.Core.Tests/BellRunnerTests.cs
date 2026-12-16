@@ -95,6 +95,8 @@ public class BellRunnerTests
     {
         public List<string> Played { get; } = [];
 
+        public int? Volume { get; set; }
+
         public void Play(string path) => Played.Add(path);
 
         public void Beep()

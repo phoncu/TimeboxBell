@@ -23,6 +23,45 @@ public sealed class WindowsSoundOutputTests : IDisposable
     }
 
     [Fact]
+    public void Play_WithVolume_SetsSessionVolumeBeforePlaying()
+    {
+        var path = BellSounds.Default.GetPath(BellType.PomodoroEnd)!;
+        var output = new WindowsSoundOutput();
+        try
+        {
+            output.Volume = 35;
+            output.Play(path);
+            output.Stop();
+            Assert.Equal(35, WindowsSoundOutput.ReadVolume());
+
+            output.Volume = 80;
+            output.Play(path);
+            output.Stop();
+            Assert.Equal(80, WindowsSoundOutput.ReadVolume());
+        }
+        finally
+        {
+            output.Volume = 100;
+            output.Play(path);
+            output.Stop();
+        }
+    }
+
+    [Fact]
+    public void Play_WithoutVolume_LeavesSessionVolumeAlone()
+    {
+        var path = BellSounds.Default.GetPath(BellType.PomodoroEnd)!;
+        var before = WindowsSoundOutput.ReadVolume();
+
+        var output = new WindowsSoundOutput();
+        output.Play(path);
+        output.Stop();
+
+        Assert.Null(output.Volume);
+        Assert.Equal(before, WindowsSoundOutput.ReadVolume());
+    }
+
+    [Fact]
     public void Play_MissingFile_Throws()
     {
         Assert.Throws<FileNotFoundException>(() => new WindowsSoundOutput().Play(Path.Combine(_dir, "neni.wav")));
